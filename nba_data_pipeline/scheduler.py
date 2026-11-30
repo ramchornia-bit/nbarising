@@ -14,7 +14,7 @@ from .injuries import update_injuries
 from .storage import connect, init_db
 
 
-def _earliest_gap(connection, yesterday: date, max_days: int = 90) -> date | None:
+def _earliest_gap(connection, yesterday: date, max_days: int = 21) -> date | None:
     """First date since the season began with no stored games (e.g. missed runs), within max_days."""
     first = connection.execute("SELECT MIN(game_date) FROM games").fetchone()[0]
     if not first:
