@@ -14,6 +14,20 @@ from .injuries import update_injuries
 from .storage import connect, init_db
 
 
+def _earliest_gap(connection, yesterday: date, max_days: int = 90) -> date | None:
+    """First date since the season began with no stored games (e.g. missed runs), within max_days."""
+    first = connection.execute("SELECT MIN(game_date) FROM games").fetchone()[0]
+    if not first:
+        return None
+    day = max(date.fromisoformat(first), yesterday - timedelta(days=max_days))
+    have = {r[0] for r in connection.execute("SELECT DISTINCT game_date FROM games")}
+    while day <= yesterday:
+        if day.isoformat() not in have:
+            return day
+        day += timedelta(days=1)
+    return None
+
+
 def run_update(db_path: Path, settings: Settings, days: int = 3, bootstrap_from: date | None = None) -> dict[str, Any]:
     connection = connect(db_path)
     try:
@@ -21,6 +35,10 @@ def run_update(db_path: Path, settings: Settings, days: int = 3, bootstrap_from:
         yesterday = date.today() - timedelta(days=1)
         have = connection.execute("SELECT COUNT(*) FROM games").fetchone()[0]
         start = bootstrap_from if (have == 0 and bootstrap_from) else yesterday - timedelta(days=days - 1)
+        if have:
+            gap = _earliest_gap(connection, yesterday)
+            if gap and gap < start:
+                start = gap
         games = backfill_espn(connection, start, yesterday)
         season_types = backfill_season_types(connection)
         injuries = update_injuries(connection, settings)
